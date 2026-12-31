@@ -473,3 +473,116 @@ button {
   font-size: 12px;
   line-height: 1.6;
 }
+
+/* ---------- public demo ---------- */
+
+.demo-panel {
+  padding: 20px 22px;
+  margin-bottom: 28px;
+}
+
+.demo-title {
+  font-size: 15px;
+  font-weight: 650;
+  margin: 0 0 4px;
+}
+
+.demo-samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.demo-sample {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.demo-sample:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.demo-sample:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.demo-sample-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.demo-sample-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.demo-error {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: #991b1b;
+}
+
+/* ---------- phones ---------- */
+
+@media (max-width: 640px) {
+  .app-main {
+    padding: 20px 16px 48px;
+  }
+
+  /* Five columns don't fit, so each row becomes a stacked card. */
+  .incident-table thead {
+    display: none;
+  }
+
+  .incident-table,
+  .incident-table tbody {
+    display: block;
+  }
+
+  .incident-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 14px 16px;
+  }
+
+  .incident-table td {
+    padding: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Title: its own full-width line between the badges and the source. */
+  .incident-table td:nth-child(1) { grid-area: 1 / 1; }
+  .incident-table td:nth-child(5) { grid-area: 1 / 2; }
+  .incident-table td:nth-child(2) { grid-area: 2 / 1 / auto / span 2; }
+  .incident-table td:nth-child(3) { grid-area: 3 / 1; }
+  .incident-table td:nth-child(4) { grid-area: 3 / 2; }
+
+  .detail-header {
+    flex-direction: column;
+  }
+
+  .detail-title {
+    overflow-wrap: anywhere;
+  }
+}

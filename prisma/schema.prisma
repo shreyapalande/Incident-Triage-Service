@@ -21,6 +21,7 @@ model Incident {
   triageError        String?
   slackMessageTs     String?
   idempotencyKey     String?   @unique
+  isDemo             Boolean   @default(false)
   createdAt          DateTime  @default(now())
   resolvedAt         DateTime?
 
