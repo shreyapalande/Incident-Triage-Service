@@ -16,13 +16,21 @@ const FILTERS: { label: string; value: string }[] = [
 export function IncidentList() {
   const [incidents, setIncidents] = useState<Incident[] | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const load = () => {
-      api.listIncidents(statusFilter || undefined).then((data) => {
-        if (!cancelled) setIncidents(data);
-      });
+      api.listIncidents(statusFilter || undefined).then(
+        (data) => {
+          if (cancelled) return;
+          setIncidents(data);
+          setLoadFailed(false);
+        },
+        () => {
+          if (!cancelled) setLoadFailed(true);
+        },
+      );
     };
     load();
     const interval = setInterval(load, 15000);
@@ -43,7 +51,9 @@ export function IncidentList() {
           <h1 className="page-title">Incidents</h1>
           <p className="page-description">
             {incidents === null
-              ? "Loading incident history…"
+              ? loadFailed
+                ? "Incident history is unavailable."
+                : "Loading incident history…"
               : openCount === undefined || openCount === 0
                 ? "No open incidents right now."
                 : `${openCount} open incident${openCount === 1 ? "" : "s"} need attention.`}
@@ -62,8 +72,24 @@ export function IncidentList() {
         </div>
       </div>
 
+      {loadFailed && incidents !== null && (
+        <div className="alert-banner" role="alert">
+          Couldn't refresh incidents, so this list may be out of date. Retrying automatically.
+        </div>
+      )}
+
       <div className="card" style={{ overflow: "hidden" }}>
-        {incidents === null && (
+        {incidents === null && loadFailed && (
+          <div className="state-panel" role="alert">
+            <div className="state-panel-icon">⚠</div>
+            <div className="state-panel-title">Couldn't load incidents</div>
+            <div className="state-panel-hint">
+              The server didn't respond as expected. Retrying automatically every 15 seconds.
+            </div>
+          </div>
+        )}
+
+        {incidents === null && !loadFailed && (
           <div className="state-panel">
             <div className="spinner" />
             <div className="state-panel-title" style={{ marginTop: 8 }}>
