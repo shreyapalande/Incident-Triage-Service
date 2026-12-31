@@ -4,6 +4,20 @@ Receives incident alerts via webhook, triages them with Gemini (severity, catego
 summary, recommended action), posts a structured summary to Slack, and shows incident
 history on a dashboard with a manual resolve action.
 
+## Demo
+
+![Incident dashboard with fictional alerts](docs/portfolio/dashboard.png)
+
+[Watch the 47-second demo](docs/portfolio/demo.mp4) ·
+[Incident details](docs/portfolio/incident-details.png) ·
+[Resolved incident](docs/portfolio/incident-resolved.png)
+
+The walkthrough submits a fictional preset, shows its live Gemini classification,
+summary and recommended action, and resolves it manually. The dashboard also contains
+prewritten demo examples; the `UNKNOWN` incident reflects an earlier failed triage
+attempt. The recording uses an isolated demo database. Slack is not shown because an
+authorized test channel was not available.
+
 ## Triage quality
 
 I measured triage against 20 hand-labelled incidents (clear-cut, ambiguous and edge
