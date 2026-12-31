@@ -32,7 +32,8 @@ webhook POST -> persist raw alert -> Gemini triage -> update record -> Slack not
 - **Persist before triage.** The incident is written to the DB immediately on webhook
   receipt, before calling Gemini or Slack. If triage or Slack fails, the alert is still
   captured (with `triageError` set) instead of being silently dropped — failure in a
-  downstream step never costs the record of the alert itself.
+  downstream step never costs the record of the alert itself. If triage fails, Slack
+  still gets an "UNTRIAGED" message so someone can review the alert manually.
 - **Key rotation for Gemini.** Rate limits are per-key; a single-key setup means one
   noisy source of alerts can throttle triage for everyone. Rotating across a pool
   spreads load and keeps triage available under bursts, and it's built as a pure,
@@ -106,6 +107,23 @@ curl -X POST http://localhost:3000/api/webhook/incident \
 
 (`WEBHOOK_SECRET` must be exported in your shell, or substitute its value directly.)
 
+## Public demo
+
+Set `DEMO_MODE=true` to let visitors try the service without an account:
+
+- **Preset alerts only.** Visitors pick a sample alert, which runs through the same
+  triage, database and Slack code as the webhook. The endpoint accepts a preset ID, not
+  text, so nobody can publish their own content.
+- **Rate limits.** 5 alerts per visitor per hour and 100 per day overall, to protect the
+  Gemini quota. Counts are held in memory, so they assume one instance and clear on restart.
+- **Separate data.** Demo rows are flagged `isDemo`. In demo mode the API reads and
+  changes only those rows, so incidents from the signed webhook stay hidden.
+- **24-hour cleanup.** Demo rows are deleted after a day and the starting examples restored.
+
+The webhook still requires a signature, and `/api/triage-eval` is not served when
+`NODE_ENV=production`. Set `TRUST_PROXY_HOPS` to match your host, otherwise all visitors
+can end up sharing one rate limit.
+
 ## Docker
 
 ```bash
@@ -117,7 +135,8 @@ docker run -p 3000:3000 --env-file .env incident-triage
 
 - **Render**: Web Service from this repo's Dockerfile, env vars `DATABASE_URL`
   (Neon pooled connection string), `GEMINI_API_KEYS`, `SLACK_WEBHOOK_URL`,
-  `PUBLIC_BASE_URL`, `WEBHOOK_SECRET`.
+  `PUBLIC_BASE_URL`, `WEBHOOK_SECRET`, plus `DEMO_MODE` and `TRUST_PROXY_HOPS` for a
+  public demo.
 - **Fly.io**: `fly launch`, then `fly secrets set DATABASE_URL=... GEMINI_API_KEYS=...
   SLACK_WEBHOOK_URL=... PUBLIC_BASE_URL=... WEBHOOK_SECRET=...`.
 

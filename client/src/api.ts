@@ -1,4 +1,4 @@
-import type { Incident } from "./types";
+import type { DemoInfo, Incident } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -6,7 +6,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   if (!res.ok) {
-    throw new Error(`Request to ${path} failed: ${res.status}`);
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? `Request to ${path} failed: ${res.status}`);
   }
   return res.json() as Promise<T>;
 }
@@ -17,4 +18,7 @@ export const api = {
   getIncident: (id: string) => request<Incident>(`/incidents/${id}`),
   resolveIncident: (id: string) =>
     request<Incident>(`/incidents/${id}/resolve`, { method: "PATCH" }),
+  getDemo: () => request<DemoInfo>("/demo"),
+  sendSampleAlert: (sampleId: string) =>
+    request<Incident>("/demo/alerts", { method: "POST", body: JSON.stringify({ sampleId }) }),
 };

@@ -10,10 +10,20 @@ export function IncidentDetail() {
   const { id } = useParams<{ id: string }>();
   const [incident, setIncident] = useState<Incident | null>(null);
   const [resolving, setResolving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (id) api.getIncident(id).then(setIncident);
+    if (id) api.getIncident(id).then(setIncident, (err: Error) => setLoadError(err.message));
   }, [id]);
+
+  if (loadError) {
+    return (
+      <div className="state-panel">
+        <div className="state-panel-title">{loadError}</div>
+        <Link to="/">Back to all incidents</Link>
+      </div>
+    );
+  }
 
   if (!incident) {
     return (

@@ -13,3 +13,15 @@ export interface Incident {
   createdAt: string;
   resolvedAt: string | null;
 }
+
+export interface SampleAlert {
+  id: string;
+  source: string;
+  title: string;
+  description: string;
+}
+
+export interface DemoInfo {
+  enabled: boolean;
+  samples: SampleAlert[];
+}

@@ -2,11 +2,11 @@ import { Router, type RequestHandler } from "express";
 import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { triageIncident, TriageError } from "../triage/triageIncident.js";
-import { postToSlack } from "../slack/postToSlack.js";
 import { correlationId } from "../middleware/correlationId.js";
 import { logger as baseLogger } from "../logger.js";
 import { getOrCreateIncident, type IncidentStore } from "./idempotency.js";
+import { asyncHandler } from "../middleware/errors.js";
+import { processIncident } from "./processIncident.js";
 import type { Prisma } from "@prisma/client";
 
 const IncidentAlertSchema = z
@@ -86,7 +86,7 @@ webhookRouter.post(
     next();
   },
   verifySignature,
-  async (req, res) => {
+  asyncHandler(async (req, res) => {
     const log = req.log!;
 
     const parsed = IncidentAlertSchema.safeParse(req.body);
@@ -101,14 +101,10 @@ webhookRouter.post(
 
     const { source, title, description } = parsed.data;
     const incidentTitle = title ?? description!.slice(0, 120);
+    const alert = { source, title: incidentTitle, description, rawPayload: req.body };
     const idempotencyKey = req.header(IDEMPOTENCY_KEY_HEADER) || undefined;
 
-    const { incident, created } = await getOrCreateIncident(prismaIncidentStore, idempotencyKey, {
-      source,
-      title: incidentTitle,
-      description,
-      rawPayload: req.body,
-    });
+    const { incident, created } = await getOrCreateIncident(prismaIncidentStore, idempotencyKey, alert);
 
     if (!created) {
       log.info(
@@ -123,91 +119,7 @@ webhookRouter.post(
       "Incident persisted",
     );
 
-    try {
-      log.info(
-        { event: "triage_call_started", incidentId: incident.id },
-        "Triage call started",
-      );
-      const triageStart = Date.now();
-      const { result: triage, attempts, retryTimeMs } = await triageIncident({
-        source,
-        title: incidentTitle,
-        description,
-        rawPayload: req.body,
-        log,
-      });
-      const triageLatencyMs = Date.now() - triageStart;
-      log.info(
-        {
-          event: "triage_call_completed",
-          incidentId: incident.id,
-          latencyMs: triageLatencyMs,
-          severity: triage.severity,
-          category: triage.category,
-          attempts,
-          retryTimeMs,
-        },
-        "Triage call completed",
-      );
-
-      const updated = await prisma.incident.update({
-        where: { id: incident.id },
-        data: {
-          severity: triage.severity,
-          category: triage.category,
-          summary: triage.summary,
-          recommendedAction: triage.recommendedAction,
-        },
-      });
-      log.info(
-        { event: "db_write_result", operation: "update", incidentId: incident.id },
-        "Incident updated with triage result",
-      );
-
-      log.info(
-        { event: "slack_post_attempted", incidentId: incident.id },
-        "Posting incident to Slack",
-      );
-      try {
-        await postToSlack(updated, log);
-        log.info(
-          { event: "slack_post_result", incidentId: incident.id, result: "success" },
-          "Slack post succeeded",
-        );
-      } catch (err) {
-        log.error(
-          {
-            event: "slack_post_result",
-            incidentId: incident.id,
-            result: "failure",
-            err: err instanceof Error ? err.message : String(err),
-          },
-          "Slack post failed",
-        );
-      }
-
-      return res.status(201).json(updated);
-    } catch (err) {
-      log.error(
-        {
-          event: "triage_call_failed",
-          incidentId: incident.id,
-          err: err instanceof Error ? err.message : String(err),
-          ...(err instanceof TriageError
-            ? { attempts: err.attempts, retryTimeMs: err.retryTimeMs }
-            : {}),
-        },
-        "Triage call failed",
-      );
-      const failed = await prisma.incident.update({
-        where: { id: incident.id },
-        data: { triageError: err instanceof Error ? err.message : "Unknown triage error" },
-      });
-      log.info(
-        { event: "db_write_result", operation: "update", incidentId: incident.id },
-        "Incident updated with triage error",
-      );
-      return res.status(201).json(failed);
-    }
-  },
+    const processed = await processIncident(incident, alert, log);
+    return res.status(201).json(processed);
+  }),
 );

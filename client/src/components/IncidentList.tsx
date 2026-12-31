@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import type { Incident } from "../types";
+import { DemoPanel } from "./DemoPanel";
 import { SeverityBadge } from "./SeverityBadge";
 import { StatusBadge } from "./StatusBadge";
 import { formatRelativeTime } from "../lib/time";
@@ -35,6 +36,8 @@ export function IncidentList() {
 
   return (
     <div>
+      <DemoPanel />
+
       <div className="page-header">
         <div>
           <h1 className="page-title">Incidents</h1>
