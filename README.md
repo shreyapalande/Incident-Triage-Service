@@ -4,6 +4,23 @@ Receives incident alerts via webhook, triages them with Gemini (severity, catego
 summary, recommended action), posts a structured summary to Slack, and shows incident
 history on a dashboard with a manual resolve action.
 
+## Triage quality
+
+I measured triage against 20 hand-labelled incidents (clear-cut, ambiguous and edge
+cases), then used the mismatches to improve the prompt and schema:
+
+| Match with my labels | Baseline | Final |
+|---|---|---|
+| Severity | 60% | 90% |
+| Category | 70% | 70% |
+| Both | 35% | 65% |
+
+The same 20 cases guided the prompt changes, so these are not held-out results. Two
+expected categories were also changed to `unknown` along the way.
+[EVAL_FINDINGS.md](EVAL_FINDINGS.md) covers each round, including a fix that backfired.
+
+To rerun it, start the server locally and run `npm run eval:triage` (it uses Gemini quota).
+
 ## Architecture
 
 ```
@@ -34,10 +51,14 @@ webhook POST -> persist raw alert -> Gemini triage -> update record -> Slack not
   captured (with `triageError` set) instead of being silently dropped — failure in a
   downstream step never costs the record of the alert itself. If triage fails, Slack
   still gets an "UNTRIAGED" message so someone can review the alert manually.
-- **Key rotation for Gemini.** Rate limits are per-key; a single-key setup means one
-  noisy source of alerts can throttle triage for everyone. Rotating across a pool
-  spreads load and keeps triage available under bursts, and it's built as a pure,
-  I/O-free class so the rotation/cooldown logic is testable without hitting the API.
+- **Idempotent webhook.** Alerting tools retry deliveries, so a sender can pass an
+  `Idempotency-Key` header. A repeated key returns the existing incident with `200`
+  instead of triaging and posting it again. A unique constraint in Postgres settles
+  simultaneous requests, rather than relying on the lookup alone.
+- **Key rotation for Gemini.** When a key is rate-limited, triage moves to the next one
+  and benches the first until its cooldown ends. Gemini applies limits per project, not
+  per key, so keys from the same project share a quota and rotating between them adds no
+  capacity. It's a pure, I/O-free class, so the logic is testable without hitting the API.
 - **Slack Incoming Webhook, not a full Bolt app.** Resolve happens on the dashboard,
   not via Slack interactivity, so there's no need for OAuth, signing-secret
   verification, or a public request URL just to post a message — one webhook URL is
@@ -76,7 +97,7 @@ webhook POST -> persist raw alert -> Gemini triage -> update record -> Slack not
 # server
 cp .env.example .env   # fill in DATABASE_URL, GEMINI_API_KEYS, SLACK_WEBHOOK_URL, WEBHOOK_SECRET
 npm install
-npx prisma migrate dev --name init
+npx prisma migrate deploy
 npm run dev             # http://localhost:3000
 
 # client (separate terminal)
@@ -106,6 +127,9 @@ curl -X POST http://localhost:3000/api/webhook/incident \
 ```
 
 (`WEBHOOK_SECRET` must be exported in your shell, or substitute its value directly.)
+
+To make retries safe, add `-H "Idempotency-Key: <unique-id>"` and reuse the same value
+when resending the same alert.
 
 ## Public demo
 
@@ -138,11 +162,12 @@ docker run -p 3000:3000 --env-file .env incident-triage
   `PUBLIC_BASE_URL`, `WEBHOOK_SECRET`, plus `DEMO_MODE` and `TRUST_PROXY_HOPS` for a
   public demo.
 - **Fly.io**: `fly launch`, then `fly secrets set DATABASE_URL=... GEMINI_API_KEYS=...
-  SLACK_WEBHOOK_URL=... PUBLIC_BASE_URL=... WEBHOOK_SECRET=...`.
+  SLACK_WEBHOOK_URL=... PUBLIC_BASE_URL=... WEBHOOK_SECRET=...`. For a public
+  demo, also set `DEMO_MODE=true` and `TRUST_PROXY_HOPS`.
 
 The container runs `prisma migrate deploy` on startup before starting the server.
 
-## Bugs found and fixed during setup
+## Bugs found and fixed
 
 1. **OpenSSL missing on `node:20-slim`.** Prisma's query engine couldn't detect
    libssl at runtime and silently guessed a version (`prisma:warn ... Defaulting to
@@ -167,3 +192,8 @@ The container runs `prisma migrate deploy` on startup before starting the server
    attempt. Fixed by also passing the remaining budget as `httpOptions.timeout` on the
    call itself, so the SDK aborts it once the budget is spent, regardless of whether
    another attempt would have been made.
+5. **One failed database query could take down the whole server.** Express 4 doesn't
+   catch errors from async route handlers, so an unreachable database became an unhandled
+   rejection and Node exited. Reproduced by pointing the app at a dead database, then
+   fixed with an async wrapper and a central error handler
+   ([src/middleware/errors.ts](src/middleware/errors.ts)) that returns a `500`.
